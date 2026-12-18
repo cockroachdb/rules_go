@@ -29,6 +29,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"io"
 	"io/ioutil"
 	"log"
 	"os"
@@ -764,7 +765,16 @@ func (i *importer) Import(path string) (*types.Package, error) {
 		return nil, err
 	}
 
-	return gcexportdata.Read(r, i.fset, i.packageCache, path)
+	// go1.28 tags compiler export data "p" (compiler private). Its payload
+	// is still the unified "u" format that gcexportdata reads.
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > 0 && data[0] == 'p' {
+		data[0] = 'u'
+	}
+	return gcexportdata.Read(bytes.NewReader(data), i.fset, i.packageCache, path)
 }
 
 func (i *importer) readFacts(pkgPath string) ([]byte, error) {
